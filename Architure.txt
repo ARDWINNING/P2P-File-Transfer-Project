@@ -1,0 +1,79 @@
+Updated architecture
+
+┌────────────────────────────────── peerProcess.cpp (main) ──────────────────────────────────┐
+│ owns every object + every thread, joins them all                                           │
+│                                                                                            │
+│  Config cfg ─── Logger logger ─── FileManager files ─── BitField mine ─┐                   │
+│                    │                                                   │ std::move         │
+│                    │                                                   ▼                   │
+│                    │                                         PeerState state               │
+│  PieceQueue writeQueue        ThreadPool pool(n)        Connections conns(..., pool)       │
+│                                                                                            │
+│  threads:  [logger]  [fileWriter]  [timer]  [pool: server + (n−1) connections]             │
+└────────────────────────────────────────────────────────────────────────────────────────────┘
+
+ ┌──────────────────────────────────── Connections ─────────────────────────────────────────┐
+ │  ctor (main thread):                                                                     │
+ │    1. listenFd = listen(myPort)                                                          │
+ │    2. pool.submit(acceptLoop)                 ◄── FIRST job: pool slot #1                │
+ │    3. for each peer listed BEFORE me:                                                    │
+ │         connect → handshake → state.addNeighbour → send bitfield                         │
+ │         log MadeConnection → insert into map → pool.submit(connectionLoop)               │
+ │                                                                                          │
+ │  ┌─ slot #1: acceptLoop ─────────────────────────┐                                       │
+ │  │ repeat (peers listed AFTER me) times:         │                                       │
+ │  │   fd = accept(listenFd)                       │                                       │
+ │  │   if fd < 0 && stopping: return     [FIX 1]   │ ◄── shutdownAll() closes listenFd,    │
+ │  │   handshake → addNeighbour → send bitfield    │     so a peer that never shows up     │
+ │  │   log ConnectedFrom → insert → submit loop    │     can't hang pool.join()            │
+ │  └───────────────────────────────────────────────┘                                       │
+ │                                                                                          │
+ │  ┌─ slots #2..#n: connectionLoop(id) ────────────────────────────────────────────────┐   │
+ │  │ while readMessage(msg):                                                           │   │
+ │  │   choke/unchoke/interested/not/have/bitfield → state.onX() → dispatch(actions)    │   │
+ │  │   request → a = state.onRequest()   (state lock released here)                    │   │
+ │  │             if a: data = files.readPiece(i); send Piece                           │   │
+ │  │             [FIX 6] a Choke from the timer may go out between onRequest and this  │   │
+ │  │             send. The spec allows it. Do NOT hold the state lock across the read. │   │
+ │  │   piece   → state.onPieceReceived() → dispatch(actions)                           │   │
+ │  │             writeQueue.push({from, idx, data}) ───────────────────────────────────┼───┼─┐
+ │  │ on EOF/error: state.onDisconnect(id); mark conn dead                              │   │ │
+ │  └───────────────────────────────────────────────────────────────────────────────────┘   │ │
+ │                                                                                          │ │
+ │  map<id, shared_ptr<TcpConnection>>  guarded by mapMutex                  [FIX 2]        │ │
+ │                                                                                          │ │
+ │  send(id, msg):                    // used by dispatch(), callable from ANY thread       │ │
+ │      { lock mapMutex; sp = map[id]; }      ◄── copy shared_ptr, release lock  [FIX 3]    │ │
+ │      if sp && sp->alive: sp->sendMessage(msg)   ◄── sendMutex only, never mapMutex       │ │
+ │                                                                                          │ │
+ │  shutdownAll():  stopping = true; ::shutdown(listenFd) + close   [FIX 1]                 │ │
+ │                  for each conn: conn->shutdown()                                         │ │
+ └──────────────────────────────────────────────────────────────────────────────────────────┘ │
+        ▲ Actions                         ▲ Actions                                           │
+        │                                 │                                                   ▼
+ ┌─ timer thread ───────────────┐   ┌─ fileWriter thread ───────────────────────────────────────┐
+ │ wait_until(next deadline)    │   │ while pop(job):                                           │
+ │ p elapsed → selectPreferred  │   │   files.writePiece(job.idx, job.data)                     │
+ │ m elapsed → selectOptimistic │   │   actions = state.onPieceStored(job.from, job.idx)        │
+ │ conns.dispatch(actions)      │   │   conns.dispatch(actions)          (the have messages)    │
+ └──────────────────────────────┘   └───────────────────────────────────────────────────────────┘
+        │                                 │
+        ▼                                 ▼
+ ┌──────────────────────────────── PeerState ─────────────────────────────────────────────────┐
+ │ one mutex · owns BitField mine · map<id, neighbourState>                                   │
+ │ requested set · preferred set · optimistic · rng · doneCv                                  │
+ │ returns Actions, never does I/O, never starts threads                                      │
+ │                                                                                            │
+ │ doneCv.notify_all() is called from every method that can make allComplete() true: [FIX 4]  │
+ │   onBitfield · onHave · onPieceStored · onDisconnect                                       │
+ │                                                                                            │
+ │ onDisconnect(X):                                                          [FIX 5]          │
+ │   if X.pending: requested.erase(*X.pending)    ◄── piece becomes requestable again         │
+ │   (pieces already in the write queue stay in `requested`; the writer finishes them)        │
+ │   X.connected = false; X drops out of the preferred/optimistic sets                        │
+ └───────────────────────────────────┬────────────────────────────────────────────────────────┘
+                                     │ log()
+                                     ▼
+            ┌─────────────────────────────────────────────────────────┐
+            │ Logger queue ─► logger thread (run) ─► log_peer_<id>.log │
+            └─────────────────────────────────────────────────────────┘
