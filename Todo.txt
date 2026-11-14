@@ -1,0 +1,13 @@
+1. Fix the TCPServer.cpp build error, or delete it once Connections replaces it.
+2. Write ThreadPool: fixed number of workers, jobs run in the order submitted.
+3. Add producer-consumer to FileManager: write PieceQueue plus the fileWriter loop.
+4. Finish PeerState: all the onX handlers, piece selection, and the disconnect cleanup (fix 5).
+5. Add preferred/optimistic neighbour selection to PeerState, through applyChoking.
+6. Add completion detection to PeerState: allComplete, waitUntilDone, and the notify points (fix 4).
+7. Write TcpConnection: sendAll, recvExact, sendMessage, and readMessage built on the existing Message encode/decode.
+8. Move the handshake from peer.cpp into Connections.
+9. Write Connections: listening, the accept loop, dialling out, the connection loop, dispatch (fixes 2 and 3), and shutdownAll (fix 1).
+10. Write the timer thread in peerProcess.
+11. Write peerProcess: startup, thread launch, and shutdown in the order above.
+12. Test on one machine with the 5-peer config, then on the CISE machines.
+13. Update the README with how to run and test.
