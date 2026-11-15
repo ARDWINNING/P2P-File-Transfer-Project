@@ -1,10 +1,7 @@
-
 #include "logger.h"
 #include <ctime>
 #include <format>
 #include <iomanip>
-#include <mutex>
-#include <queue>
 #include <sstream>
 #include <stdexcept>
 
@@ -13,18 +10,12 @@ Logger::Logger(uint32_t SelfID, const std::string& RootDir) : SID(SelfID),
 	if (!Out) {
 		throw std::runtime_error("Could not open log_peer_" + std::to_string(SID) + ".log");
 	}
-	Worker = std::thread(&Logger::run, this);
 }
 
 Logger::~Logger(){
-	{
-		std::lock_guard<std::mutex> lock(Mutex);
-		Stopping = true;
-	}
-	Ready.notify_one(); // Awake if in wait() to avoid deadlock
-	
-	if(Worker.joinable()) { // Waits for Queue to drain
-		Worker.join();
+	while (!Queue.empty()) {
+		Out << FormatEvent(Queue.front()) << '\n';
+		Queue.pop();
 	}
 }
 
@@ -64,9 +55,15 @@ void Logger::run() {
 	}
 }
 
+void Logger::stop() {
+	{
+		std::lock_guard<std::mutex> lock(Mutex);
+		Stopping = true;
+	}
+	Ready.notify_one(); // Awake if in wait() to avoid deadlock
+}
+
 std::string Logger::FormatEvent(const Event &E) const {
-	// Local time to the second. std::localtime's shared buffer is safe here:
-	// FormatEvent is only ever called from the single worker thread.
 	std::time_t t = std::chrono::system_clock::to_time_t(E.Time);
 	std::ostringstream stamp;
 	stamp << std::put_time(std::localtime(&t), "%Y-%m-%d %H:%M:%S");
