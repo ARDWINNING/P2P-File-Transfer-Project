@@ -1,12 +1,10 @@
 #pragma once
 
 #include <mutex>
-#include <ctime>
 #include <queue>
 #include <vector>
 #include <chrono>
 #include <string>
-#include <thread>
 #include <cstdint>
 #include <fstream>
 #include <string_view>
@@ -30,7 +28,7 @@ inline const std::unordered_map<std::string_view, std::string_view> LogFormats =
 struct Event {
 	std::string Type;                  // key into LogFormats
 	std::vector<uint32_t> Arguments;   // {peer}, {peer, piece}, {peer, piece, count}, or the neighbor list
-	std::chrono::system_clock::time_point Time = std::chrono::system_clock::now();
+	std::chrono::sys_seconds Time = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
 };
 
 class Logger {
@@ -40,6 +38,8 @@ public:
 	~Logger();
 
 	void log(std::string Type, std::vector<uint32_t> Arguments = {});
+	void run();
+	void stop();
 
 	// Typed wrappers around log(), one per required event.
 	void logMadeConnection(uint32_t PeerID);      // we connected to PeerID
@@ -56,7 +56,6 @@ public:
 
 private:
 	std::string FormatEvent(const Event& E) const;
-	void run();
 
 	uint32_t SID;
 	std::ofstream Out;
@@ -64,5 +63,5 @@ private:
 	std::mutex Mutex;
 	std::condition_variable Ready;
 	bool Stopping = false;
-	std::thread Worker;
 };
+

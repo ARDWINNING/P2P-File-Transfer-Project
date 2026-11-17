@@ -1,8 +1,9 @@
 #include "config.h"
 #include <fstream>
 #include <stdexcept>
+#include <string>
 
-Config Config::load(const std::string& Dir) {
+Config Config::load(const std::string& Dir, uint32_t SelfID) {
 	Config cfg;
 
 	std::ifstream cfgIn(Dir + "/Common.cfg");
@@ -37,9 +38,22 @@ Config Config::load(const std::string& Dir) {
 	if (!peerIn) { 
 		throw std::runtime_error("cannot open " + Dir + "/PeerInfo.cfg");
 	}
+	bool seenSelf = false;
 	PeerInfo p;
 	while (peerIn >> p.PeerID >> p.HostName >> p.Port >> p.HasFile) {
+		if (p.PeerID == SelfID) {
+			if (seenSelf) {
+				throw std::runtime_error("peer " + std::to_string(SelfID) + " listed twice in PeerInfo.cfg");
+			}
+			seenSelf = true;
+			cfg.Self = p;
+			continue;                // self is not a neighbour
+		}
+		p.Dial = !seenSelf;          // haven't reached self yet -> listed before me -> dial
 		cfg.Peers.push_back(p);
+	}
+	if (!seenSelf) {
+		throw std::runtime_error("peer " + std::to_string(SelfID) + " not in PeerInfo.cfg");
 	}
 	return cfg;
 }
