@@ -6,68 +6,68 @@
 #include <stdexcept>
 
 Logger::Logger(uint32_t SelfID, const std::string& RootDir) : SID(SelfID), 
-	Out(RootDir + "/log_peer_" + std::to_string(SID) + ".log") {
-	if (!Out) {
-		throw std::runtime_error("Could not open log_peer_" + std::to_string(SID) + ".log");
-	}
+    Out(RootDir + "/log_peer_" + std::to_string(SID) + ".log") {
+    if (!Out) {
+        throw std::runtime_error("Could not open log_peer_" + std::to_string(SID) + ".log");
+    }
 }
 
 Logger::~Logger(){
-	while (!Queue.empty()) {
-		Out << FormatEvent(Queue.front()) << '\n';
-		Queue.pop();
-	}
+    while (!Queue.empty()) {
+        Out << FormatEvent(Queue.front()) << '\n';
+        Queue.pop();
+    }
 }
 
 void Logger::log(std::string Type, std::vector<uint32_t> Arguments) {
-	Event e;
-	e.Type = std::move(Type);
-	e.Arguments = std::move(Arguments);
-	{
-		std::lock_guard<std::mutex> lock(Mutex);
-		Queue.push(std::move(e));
-	}
-	Ready.notify_one();
+    Event e;
+    e.Type = std::move(Type);
+    e.Arguments = std::move(Arguments);
+    {
+        std::lock_guard<std::mutex> lock(Mutex);
+        Queue.push(std::move(e));
+    }
+    Ready.notify_one();
 }
 
 void Logger::run() {
-	std::unique_lock<std::mutex> lock(Mutex);
+    std::unique_lock<std::mutex> lock(Mutex);
 
-	while(true) {
-		Ready.wait(lock, [this] {return !Queue.empty() || Stopping; });
-		
-		if(Queue.empty() && Stopping) {
-			break;
-		}
+    while(true) {
+        Ready.wait(lock, [this] {return !Queue.empty() || Stopping; });
+        
+        if(Queue.empty() && Stopping) {
+            break;
+        }
 
-		std::queue<Event> batch;
-		std::swap(batch, Queue); // Allows producers to continue pushing whilst we do I/O
-		
-		lock.unlock();
+        std::queue<Event> batch;
+        std::swap(batch, Queue); // Allows producers to continue pushing whilst we do I/O
+        
+        lock.unlock();
 
-		while (!batch.empty()) {
-			Out << FormatEvent(batch.front()) << '\n';
-			batch.pop();
-		}
-		Out.flush(); // Push to file
-		
-		lock.lock(); // Needs to be held for wait
-	}
+        while (!batch.empty()) {
+            Out << FormatEvent(batch.front()) << '\n';
+            batch.pop();
+        }
+        Out.flush(); // Push to file
+        
+        lock.lock(); // Needs to be held for wait
+    }
 }
 
 void Logger::stop() {
-	{
-		std::lock_guard<std::mutex> lock(Mutex);
-		Stopping = true;
-	}
-	Ready.notify_one(); // Awake if in wait() to avoid deadlock
+    {
+        std::lock_guard<std::mutex> lock(Mutex);
+        Stopping = true;
+    }
+    Ready.notify_one(); // Awake if in wait() to avoid deadlock
 }
 
 std::string Logger::FormatEvent(const Event &E) const {
-	std::time_t t = std::chrono::system_clock::to_time_t(E.Time);
-	std::ostringstream stamp;
-	stamp << std::put_time(std::localtime(&t), "%Y-%m-%d %H:%M:%S");
-	std::string prefix = stamp.str() + ": ";
+    std::time_t t = std::chrono::system_clock::to_time_t(E.Time);
+    std::ostringstream stamp;
+    stamp << std::put_time(std::localtime(&t), "%Y-%m-%d %H:%M:%S");
+    std::string prefix = stamp.str() + ": ";
 
         auto it = LogFormats.find(E.Type);
         if (it == LogFormats.end()) {
@@ -79,8 +79,8 @@ std::string Logger::FormatEvent(const Event &E) const {
                         std::string joined;
                         for (size_t i = 0; i < E.Arguments.size(); ++i) {
                                 if (i > 0) {
-					joined += ',';
-				}
+                    joined += ',';
+                }
                                 joined += std::to_string(E.Arguments[i]);
                         }
                         return prefix + std::vformat(it->second, std::make_format_args(SID, joined));
@@ -105,7 +105,7 @@ void Logger::logReceivedHave(uint32_t PeerID, uint32_t PieceIndex) { log("Receiv
 void Logger::logReceivedInterested(uint32_t PeerID) { log("ReceivedInterested", {PeerID}); }
 void Logger::logReceivedNotInterested(uint32_t PeerID) { log("ReceivedNotInterested", {PeerID}); }
 void Logger::logDownloadedPiece(uint32_t PeerID, uint32_t PieceIndex, uint32_t PieceCount) {
-	log("DownloadedPiece", {PeerID, PieceIndex, PieceCount});
+    log("DownloadedPiece", {PeerID, PieceIndex, PieceCount});
 }
 void Logger::logDownloadComplete() { log("DownloadComplete"); }
 

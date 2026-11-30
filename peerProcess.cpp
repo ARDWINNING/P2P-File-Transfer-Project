@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <iostream>
 #include "peerProcess.h"
-#include "FileManager.h"
+#include "fileManager.h"
 // #include "peer" need peer state class
 
 SafeThread::SafeThread(std::function<void()> Start, std::function<void()> Stop){
@@ -41,9 +41,10 @@ int main(int argc, char* argv[]) {
 
     SafeThread loggingThread([&]{ loggingInstance.run(); }, [&]{ loggingInstance.stop();});
     
-    FileManager fileInstance(configuration.Self.PeerID, configuration.FileName, configuration.FileSize, configuration.Self.HasFile);
+    FileManager fileInstance(configuration.Self.PeerID, configuration.FileName, 
+        configuration.FileSize, configuration.PieceSize, configuration.Self.HasFile);
 
-    SafeThread fileThread([&]{ })
+    SafeThread fileThread([&]{ fileInstance.run(); }, [&]{ fileInstance.stop(); });
 
     return 0;
 }

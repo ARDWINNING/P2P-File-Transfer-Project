@@ -2,7 +2,7 @@
 
 #include "config.h"
 #include "logger.h"
-#include "FileManager.h"
+#include "fileManager.h"
 #include "BitField.h"
 #include <functional>
 #include <thread>
@@ -11,10 +11,10 @@
 
 class SafeThread {
 public:
-	SafeThread(std::function<void()>, std::function<void()>);
-	~SafeThread();
+    SafeThread(std::function<void()>, std::function<void()>);
+    ~SafeThread();
 
 private:
-	std::function<void()> haltingFunction;
-	std::thread thread;
+    std::function<void()> haltingFunction;
+    std::thread thread;
 };
