@@ -15,7 +15,7 @@ public:
     ThreadPool(const ThreadPool&) = delete;
     ThreadPool& operator=(const ThreadPool&) = delete;
 
-    bool submit(std::function<void()> Job);
+    bool submit(std::function<void()> J);
     void join();
 
 private:

@@ -1,13 +1,56 @@
-1. Fix the TCPServer.cpp build error, or delete it once Connections replaces it.
-2. Write ThreadPool: fixed number of workers, jobs run in the order submitted.
-3. Add producer-consumer to FileManager: write PieceQueue plus the fileWriter loop.
-4. Finish PeerState: all the onX handlers, piece selection, and the disconnect cleanup (fix 5).
-5. Add preferred/optimistic neighbour selection to PeerState, through applyChoking.
-6. Add completion detection to PeerState: allComplete, waitUntilDone, and the notify points (fix 4).
-7. Write TcpConnection: sendAll, recvExact, sendMessage, and readMessage built on the existing Message encode/decode.
-8. Move the handshake from peer.cpp into Connections.
-9. Write Connections: listening, the accept loop, dialling out, the connection loop, dispatch (fixes 2 and 3), and shutdownAll (fix 1).
-10. Write the timer thread in peerProcess.
-11. Write peerProcess: startup, thread launch, and shutdown in the order above.
-12. Test on one machine with the 5-peer config, then on the CISE machines.
-13. Update the README with how to run and test.
+Done
+- Build fixed: the Makefile finds every .cpp under src/ and TCPConnections/, objects go in build/.
+- ThreadPool: fixed number of SafeThread workers, FIFO jobs, join() safe to call twice (tested under TSan/ASan).
+- FileManager producer-consumer: internal piece queue + run() is the fileWriter thread; setOnStored hook for onPieceStored/dispatch.
+- SafeThread and OnExit moved to safeThread.h/.cpp.
+
+Phase 0: agree on the contracts (both, before writing more code)
+1. Add actions.h: struct Action { uint32_t PeerID; std::vector<uint8_t> Frame; }; using Actions = std::vector<Action>;
+2. Framing rule: encodeX() returns the full frame, sendMessage() writes it unchanged, readMessage() returns decodeMessage(full frame).
+   PeerConnection::sendMessage currently adds a second length prefix, and the receive loop strips the prefix decodeMessage needs.
+3. Commit the PeerState header with every method signature: addNeighbour, onBitfield, onHave, onInterested, onNotInterested,
+   onChoke, onUnchoke, onRequest, onPieceReceived, onPieceStored, onDisconnect, selectPreferred, selectOptimistic,
+   allComplete, waitUntilDone.
+4. Connections ctor: Connections(const Config&, PeerState&, FileManager&, Logger&, ThreadPool&).
+
+Phase 1: housekeeping
+5. Fix the peerProcess.cpp build error (try with no catch, fileThread outside the try).
+6. Run make flags so compile_flags.txt points at src/.
+7. Resolve the peerState.h / PeerState.h case collision: move neighbourState into PeerState.h and delete peerState.h.
+8. Add BitField::count() for the DownloadedPiece log.
+
+Phase 2: peerProcess
+9. Write Timer: wait_until the next p/m deadline, call selectPreferred/selectOptimistic with no lock held, stop() like Logger.
+10. Write main in architecture order: Config, Logger + thread, FileManager, BitField, PeerState, ThreadPool(Peers + 1),
+    Connections, OnExit{shutdownAll; pool.join}, setOnStored + fileThread, Timer + timerThread, waitUntilDone.
+    Delete check_all_complete().
+
+Phase 3: PeerState (no I/O, no threads, one mutex)
+11. Remove the Connections member and the startTCPServer() call from PeerState.
+12. Data: BitField mine, map<id, neighbourState>, requested, preferred, optimistic, rng, doneCv, Logger&, Config&.
+    neighbourState: connected is bool, pending is optional<uint32_t>, amChoking/amInterested, bytesReceived.
+13. onX handlers and logging: bitfield/have -> interested, unchoke -> random request, choke -> release pending,
+    request -> allowed?, pieceReceived -> next request or not interested, pieceStored -> have to all + not interested updates.
+14. Disconnect cleanup (fix 5).
+15. selectPreferred (top k by download rate, random when complete) and selectOptimistic (random choked + interested).
+16. allComplete, waitUntilDone, and doneCv.notify_all() in onBitfield, onHave, onPieceStored, onDisconnect (fix 4).
+
+Phase 4: Connections
+17. TcpConnection framing: readMessage on top of recvExact, sendMessage fixed per rule 2. Test over socketpair().
+18. Move handshakeMsg/parseHandshake from peer.cpp into Connections; on dial, check the reply ID matches the peer dialled;
+    reject IDs not in the config. Delete peer.h/peer.cpp and the validateHandshake/handleReceivedHandshake stubs.
+19. Constructor: listen, pool.submit(acceptLoop), dial every peer with Dial == true (handshake, addNeighbour, bitfield,
+    log MadeConnection, insert, submit connectionLoop).
+20. acceptLoop: accept exactly (peers after me) times, return when stopping (fix 1), log ConnectedFrom.
+21. connectionLoop: decode and route each message to state.onX() -> dispatch; request -> onRequest -> readPiece -> send piece
+    without the state lock (fix 6); piece -> onPieceReceived -> dispatch -> files.queueData; on EOF -> onDisconnect.
+22. dispatch(actions) on top of the existing send (fixes 2 and 3).
+23. shutdownAll(): stopping = true, shutdown + close listenFd, shutdown each connection, no joins (the pool joins).
+24. Replace TCPServer::listenThread and PeerConnection::connectionThread (and its detach) with pool jobs.
+25. Null-check config.findPeer() in sendHandshake.
+
+Phase 5: test and ship
+26. Unit-test PeerState by checking the Actions each method returns.
+27. Local run: localhost PeerInfo.cfg, run_local.sh starting 5 peers in order, cmp every peer_<id>/<file>, read the logs.
+28. Run on the CISE machines.
+29. Update the README with build, config, how to run and test, and where output goes.
