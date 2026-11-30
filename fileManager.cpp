@@ -83,6 +83,10 @@ void FileManager::queueData(uint32_t Index, std::vector<uint8_t> Data, uint32_t 
     Ready.notify_one();
 }
 
+void FileManager::setOnStored(std::function<void(const Job&)> Callback) {
+        OnStored = std::move(Callback);
+}
+
 void FileManager::writePiece(const Job& J) {
     if (J.Data.size() != getPieceSize(J.Index)) {
         throw std::runtime_error("Piece size & data size do not match: " + std::to_string(J.Index));
@@ -115,6 +119,9 @@ void FileManager::run() {
         while (!batch.empty()) {
             try {
                 writePiece(batch.front());
+                if (OnStored) {
+                    OnStored(batch.front());
+                }
             } catch (const std::exception& e) {
                 std::cerr << "FileManager: " << e.what() << "\n";
             }
