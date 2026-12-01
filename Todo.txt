@@ -14,13 +14,13 @@ Phase 0: agree on the contracts (both, before writing more code)
 4. Connections ctor: Connections(const Config&, PeerState&, FileManager&, Logger&, ThreadPool&).
 
 Phase 1: housekeeping
-5. Fix the peerProcess.cpp build error (try with no catch, fileThread outside the try).
-6. Run make flags so compile_flags.txt points at src/.
+5. (done - Lucas) Fix the peerProcess.cpp build error (try with no catch, fileThread outside the try).
+6. (done - Lucas) Run make flags so compile_flags.txt points at src/.
 7. Resolve the peerState.h / PeerState.h case collision: move neighbourState into PeerState.h and delete peerState.h.
 8. Add BitField::count() for the DownloadedPiece log.
 
 Phase 2: peerProcess
-9. Write Timer: wait_until the next p/m deadline, call selectPreferred/selectOptimistic with no lock held, stop() like Logger.
+9. (Done - Lucas) Write Timer: wait_until the next p/m deadline, call selectPreferred/selectOptimistic with no lock held, stop() like Logger.
 10. Write main in architecture order: Config, Logger + thread, FileManager, BitField, PeerState, ThreadPool(Peers + 1),
     Connections, OnExit{shutdownAll; pool.join}, setOnStored + fileThread, Timer + timerThread, waitUntilDone.
     Delete check_all_complete().
