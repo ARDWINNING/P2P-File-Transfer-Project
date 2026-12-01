@@ -28,13 +28,12 @@ int main(int argc, char* argv[]) {
             configuration.FileSize, configuration.PieceSize, configuration.Self.HasFile);
     
         BitField selfBitfield(configuration.NumberPieces, configuration.Self.HasFile);
-    
-        
-    }
-    
-    
 
-    SafeThread fileThread([&]{ fileInstance.run(); }, [&]{ fileInstance.stop(); });
+        SafeThread fileThread([&]{ fileInstance.run(); }, [&]{ fileInstance.stop(); });
+    } catch (const std::exception& e) {
+        std::cerr << "peerProcess: " << e.what() << "\n";
+        return 1;
+    }
 
     return 0;
 }
