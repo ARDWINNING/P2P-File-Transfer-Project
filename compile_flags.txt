@@ -3,5 +3,5 @@
 -Wall
 -Wextra
 -pthread
--I.
 -ITCPConnections
+-Isrc
