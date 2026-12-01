@@ -70,23 +70,24 @@ void PeerConnection::receiveOnConnection() {
     handshaking.store(false);
     peerState.onConnectionReady(connectedPeerId);
     while (receiving.load()) {
-        uint32_t messageLength;
-        ssize_t bytes = recv(connectedSocket, &messageLength, sizeof(messageLength), MSG_WAITALL);
+        uint32_t networkLength;
+        ssize_t bytes = recv(connectedSocket, &networkLength, sizeof(networkLength), MSG_WAITALL);
 
-        if (bytes != sizeof(messageLength)) {
+        if (bytes != sizeof(networkLength)) {
             // Peer is disconnected
             break;
         }
 
-        messageLength = ntohl(messageLength);
+        uint32_t messageLength = ntohl(networkLength);
         size_t maxMessageLength = std::max<size_t>(5 + connections.getPieceSize(), 1 + (connections.getNumPieces() + 7) / 8);
 
         if (messageLength < 1 || messageLength > maxMessageLength) {
             break;
         }
 
-        std::vector<uint8_t> message(messageLength);
-        bytes = recv(connectedSocket, message.data(), message.size(), MSG_WAITALL);
+        std::vector<uint8_t> message(sizeof(networkLength) + messageLength);
+        std::memcpy(message.data(), &networkLength, sizeof(networkLength));
+        bytes = recv(connectedSocket, message.data() + sizeof(networkLength), messageLength, MSG_WAITALL);
 
         if (bytes != static_cast<ssize_t>(messageLength)) {
             break;
@@ -106,9 +107,7 @@ bool PeerConnection::sendMessage(const std::vector<uint8_t>& message) {
         return false;
     }
 
-    uint32_t length = htonl(static_cast<uint32_t>(message.size()));
-
-    if (!sendData(&length, sizeof(length)) || !sendData(message.data(), message.size())) {
+    if (!sendData(message.data(), message.size())) {
         receiving.store(false);
         shutdown(connectedSocket, SHUT_RDWR);
         return false;
