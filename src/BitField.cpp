@@ -1,4 +1,5 @@
 #include "BitField.h"
+#include <bit>
 
 BitField::BitField(std::size_t pieceCount, bool hasFile) {
     this->pieceCount = pieceCount; 
@@ -47,6 +48,15 @@ bool BitField::isComplete() const {
     }
 
     return true;
+}
+
+// Spare bits are always zero, so counting set bits per byte gives the exact piece count
+std::size_t BitField::count() const {
+    std::size_t total = 0;
+    for (uint8_t byte : bits) {
+        total += std::popcount(byte);
+    }
+    return total;
 }
 
 std::vector<std::size_t> BitField::missingFrom(const BitField& other) const {

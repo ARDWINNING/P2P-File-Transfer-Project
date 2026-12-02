@@ -17,6 +17,7 @@ public:
     bool hasPiece(std::size_t index) const;
     void setPiece(std::size_t index);
     bool isComplete() const;
+    std::size_t count() const; // pieces held, for the DownloadedPiece log's "number of pieces"
 
     std::vector<std::size_t> missingFrom(const BitField& other) const;
     std::vector<uint8_t> toBytes() const;
