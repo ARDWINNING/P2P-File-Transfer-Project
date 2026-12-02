@@ -5,8 +5,8 @@
 #include <string>
 #include <algorithm>
 
-Connections::Connections(uint16_t port, PeerState& parentPeerState, const Config& cfg) 
-        : peerPort(port), tcpServer(peerPort, this), peerState(parentPeerState), config(cfg) {}
+Connections::Connections(const Config& Cfg, PeerState& State, FileManager& Files, Logger& Log, ThreadPool& Pool)
+    : cfg(Cfg), state(State), files(Files), log(Log), pool(Pool), tcpServer(cfg.Self.Port, this) {}
 
 void Connections::createAcceptedPeerConnection(int clientFd) {
     std::shared_ptr<PeerConnection> peerConnection;
@@ -14,7 +14,7 @@ void Connections::createAcceptedPeerConnection(int clientFd) {
     {    
         std::lock_guard<std::mutex> lock(handshakingMutex);
         
-        peerConnection = std::make_shared<PeerConnection>(clientFd, peerState, *this);
+        peerConnection = std::make_shared<PeerConnection>(clientFd, state, *this);
         handshakingPeerConnections.emplace_back(peerConnection);
     }
 
@@ -84,7 +84,7 @@ bool Connections::sendHandshake(uint32_t peerId, std::vector<uint8_t>& handshake
         return false;
     }
 
-    const PeerInfo* peerInfo = config.findPeer(peerId);
+    const PeerInfo* peerInfo = cfg.findPeer(peerId);
     std::string hostname = peerInfo->HostName;
     uint16_t port = peerInfo->Port;
     std::string portString = std::to_string(port);
@@ -120,7 +120,7 @@ bool Connections::sendHandshake(uint32_t peerId, std::vector<uint8_t>& handshake
         return false;
     }
 
-    std::shared_ptr<PeerConnection> peerConnection  = std::make_shared<PeerConnection>(peerSocket, peerState, *this);
+    std::shared_ptr<PeerConnection> peerConnection  = std::make_shared<PeerConnection>(peerSocket, state, *this);
     
     {
         std::lock_guard<std::mutex> shutdownLock(shutDownMutex);

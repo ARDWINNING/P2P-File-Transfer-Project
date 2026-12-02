@@ -78,10 +78,12 @@
 #pragma once
 
 #include "PeerConnection.h"
+#include "fileManager.h"
+#include "threadPool.h"
 #include "TCPServer.h"
+#include "logger.h"
 #include "config.h"
 #include <vector>
-#include <thread>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -91,11 +93,12 @@ class PeerState;
 
 class Connections {
 private:
-    std::vector<std::thread> peerThreads;
-    uint16_t peerPort;
+    const Config& cfg;
+    PeerState& state;
+    FileManager& files;
+    Logger& log;
+    ThreadPool& pool;
     TCPServer tcpServer;
-    PeerState& peerState;
-    const Config& config;
 
     std::unordered_map<uint32_t, std::shared_ptr<PeerConnection>> peerConnections;
     std::mutex connectionsMutex;
@@ -105,7 +108,7 @@ private:
     std::mutex shutDownMutex;
 
 public:
-    Connections(uint16_t port, PeerState& parentPeerState, const Config& cfg); // Starts TCPServer
+    Connections(const Config& Cfg, PeerState& State, FileManager& Files, Logger& Log, ThreadPool& Pool);
     ~Connections();
 
     void createAcceptedPeerConnection(int clientFd); // For connecting to accepted sockets from TCPServer and then creating a peer connection
@@ -117,13 +120,10 @@ public:
     bool sendHandshake(uint32_t peerId, std::vector<uint8_t>& handshake);
     void handshakeFailed(std::shared_ptr<PeerConnection> peerConnection);
 
-    inline bool startTCPServer() {
-        return tcpServer.start();
-    }
     inline auto getPieceSize() const {
-        return config.PieceSize;
+        return cfg.PieceSize;
     }
     inline auto getNumPieces() const {
-        return config.NumberPieces;
+        return cfg.NumberPieces;
     }
 };
