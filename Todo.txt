@@ -4,14 +4,17 @@ Done
 - FileManager producer-consumer: internal piece queue + run() is the fileWriter thread; setOnStored hook for onPieceStored/dispatch.
 - SafeThread and OnExit moved to safeThread.h/.cpp.
 
+Alex Winning queue: PeerState header + all Connections/PeerConnection work, in this order
+3 -> 11 -> 4 -> 17 -> 18 -> 25 -> 22 -> 19 -> 20 -> 21 -> 23 -> 24
+
 Phase 0: agree on the contracts (both, before writing more code)
-1. Add actions.h: struct Action { uint32_t PeerID; std::vector<uint8_t> Frame; }; using Actions = std::vector<Action>;
-2. Framing rule: encodeX() returns the full frame, sendMessage() writes it unchanged, readMessage() returns decodeMessage(full frame).
+1. (done - Alex) Add actions.h: struct Action { uint32_t PeerID; std::vector<uint8_t> Frame; }; using Actions = std::vector<Action>;
+2. (done - Alex) Framing rule: encodeX() returns the full frame, sendMessage() writes it unchanged, readMessage() returns decodeMessage(full frame).
    PeerConnection::sendMessage currently adds a second length prefix, and the receive loop strips the prefix decodeMessage needs.
-3. Commit the PeerState header with every method signature: addNeighbour, onBitfield, onHave, onInterested, onNotInterested,
+3. (done - Alex) Commit the PeerState header with every method signature: addNeighbour, onBitfield, onHave, onInterested, onNotInterested,
    onChoke, onUnchoke, onRequest, onPieceReceived, onPieceStored, onDisconnect, selectPreferred, selectOptimistic,
    allComplete, waitUntilDone.
-4. Connections ctor: Connections(const Config&, PeerState&, FileManager&, Logger&, ThreadPool&).
+4. (done - Alex) Connections ctor: Connections(const Config&, PeerState&, FileManager&, Logger&, ThreadPool&).
 
 Phase 1: housekeeping
 5. (done - Lucas) Fix the peerProcess.cpp build error (try with no catch, fileThread outside the try).
@@ -26,7 +29,7 @@ Phase 2: peerProcess
     Delete check_all_complete().
 
 Phase 3: PeerState (no I/O, no threads, one mutex)
-11. Remove the Connections member and the startTCPServer() call from PeerState.
+11. (done - Alex) Remove the Connections member and the startTCPServer() call from PeerState.
 12. Data: BitField mine, map<id, neighbourState>, requested, preferred, optimistic, rng, doneCv, Logger&, Config&.
     neighbourState: connected is bool, pending is optional<uint32_t>, amChoking/amInterested, bytesReceived.
 13. onX handlers and logging: bitfield/have -> interested, unchoke -> random request, choke -> release pending,
