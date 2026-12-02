@@ -46,6 +46,10 @@ public:
     void waitUntilDone();
 
 private:
+    // Caller must hold mutex.
+    bool requestNext(uint32_t PeerID, neighbourState& Neighbour, Actions& Out);
+    bool allCompleteLocked() const;
+
     const Config& cfg;
     Logger& log;
     BitField mine;
